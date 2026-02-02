@@ -6,23 +6,24 @@ import {
     StyleSheet,
     Image,
     Alert,
-    Modal
+    Modal,
 } from 'react-native';
 import axios from 'axios';
 
 export default function CashfreeQrPaymentScreen() {
-    const [orderData, setOrderData] = useState(null);
-    const [qrBase64, setQrBase64] = useState(null);
     const [loading, setLoading] = useState(false);
+    const [qrBase64, setQrBase64] = useState(null);
+    const [orderId, setOrderId] = useState(null);
     const [cfPaymentId, setCfPaymentId] = useState(null);
     const [showQrModal, setShowQrModal] = useState(false);
 
-    /* -------------------- CREATE ORDER -------------------- */
-    const createOrder = async () => {
+    /* -------------------- START QR PAYMENT FLOW -------------------- */
+    const startQrPaymentFlow = async () => {
         try {
             setLoading(true);
 
-            const res = await axios.post(
+            // Create Order
+            const orderRes = await axios.post(
                 'https://sandbox.cashfree.com/pg/orders',
                 {
                     order_currency: 'INR',
@@ -40,26 +41,17 @@ export default function CashfreeQrPaymentScreen() {
                         'x-client-secret':
                             'cfsk_ma_test_afbbd9bbdb4f7b1ba9b661de7736ad93_3c298bf8',
                     },
-                },
+                }
             );
 
-            setOrderData(res.data);
-            Alert.alert('Order Created', res.data.order_id);
-        } catch (e) {
-            console.log('Create Order Error', e);
-            Alert.alert('Error', 'Unable to create order');
-        } finally {
-            setLoading(false);
-        }
-    };
+            const order = orderRes.data;
+            setOrderId(order.order_id);
 
-    /* -------------------- CREATE QR PAYMENT SESSION -------------------- */
-    const generateQrCode = async () => {
-        try {
-            const res = await axios.post(
+            // Generate QR Code
+            const qrRes = await axios.post(
                 'https://sandbox.cashfree.com/pg/orders/sessions',
                 {
-                    payment_session_id: orderData.payment_session_id,
+                    payment_session_id: order.payment_session_id,
                     payment_method: {
                         upi: { channel: 'qrcode' },
                     },
@@ -69,31 +61,31 @@ export default function CashfreeQrPaymentScreen() {
                         'Content-Type': 'application/json',
                         'x-api-version': '2025-01-01',
                     },
-                },
+                }
             );
 
-            console.log('Generated QR', res.data.data.payload["qrcode"]);
-            setQrBase64(res.data.data.payload["qrcode"]);
-            setCfPaymentId(res.data["cf_payment_id"]);
+            setQrBase64(qrRes.data.data.payload.qrcode);
+            setCfPaymentId(qrRes.data.cf_payment_id);
             setShowQrModal(true);
-            console.log("CF Payment id", res.data["cf_payment_id"]);
-            console.log('Generated QR Response', res.data.data);
-        } catch (e) {
-            console.log('Generated QR Status Error', e);
-            Alert.alert('Error', 'QR generation failed'+e);
+            setLoading(false);
+
+        } catch (error) {
+            console.log('QR Payment Flow Error:', error);
+            Alert.alert('Error', 'Unable to start QR payment');
+            setLoading(false);
         }
     };
 
-    /* -------------------- CHECK STATUS -------------------- */
+    /* -------------------- CHECK PAYMENT STATUS -------------------- */
     const checkQrPaymentStatus = async () => {
-        if (!orderData?.order_id || !cfPaymentId) {
+        if (!orderId || !cfPaymentId) {
             Alert.alert('Error', 'Payment not initiated');
             return;
         }
 
         try {
             const res = await axios.get(
-                `https://sandbox.cashfree.com/pg/orders/${orderData.order_id}/payments/${cfPaymentId}`,
+                `https://sandbox.cashfree.com/pg/orders/${orderId}/payments/${cfPaymentId}`,
                 {
                     headers: {
                         'x-api-version': '2025-01-01',
@@ -101,48 +93,36 @@ export default function CashfreeQrPaymentScreen() {
                         'x-client-secret':
                             'cfsk_ma_test_afbbd9bbdb4f7b1ba9b661de7736ad93_3c298bf8',
                     },
-                },
+                }
             );
-
-            console.log('Payment Status Response:', res.data);
 
             const status = res.data.payment_status;
 
             if (status === 'SUCCESS') {
                 Alert.alert('Payment Successful');
+                setShowQrModal(false);
             } else if (status === 'FAILED') {
                 Alert.alert('Payment Failed');
             } else {
                 Alert.alert('Payment Pending', status);
             }
-        } catch (e) {
-            console.log('Status Check Error', e);
+        } catch (error) {
+            console.log('Status Check Error:', error);
             Alert.alert('Error', 'Unable to fetch payment status');
         }
     };
 
+    /* -------------------- UI -------------------- */
     return (
         <View style={styles.container}>
-            <Text style={styles.title}>UPI QR Payment</Text>
 
             <TouchableOpacity
-                style={styles.button}
-                onPress={createOrder}
+                style={[styles.button, loading && styles.disabled]}
+                onPress={startQrPaymentFlow}
                 disabled={loading}
             >
-                <Text style={styles.buttonText}>Create Order</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-                style={[
-                    styles.button,
-                    !orderData && styles.disabled,
-                ]}
-                onPress={generateQrCode}
-                disabled={!orderData}
-            >
                 <Text style={styles.buttonText}>
-                    Generate QR Code
+                    {loading ? 'Generating QR...' : 'Pay via UPI QR'}
                 </Text>
             </TouchableOpacity>
 
@@ -164,7 +144,7 @@ export default function CashfreeQrPaymentScreen() {
                         )}
 
                         <Text style={styles.scanText}>
-                            Use any UPI app to complete payment
+                            Scan using any UPI app
                         </Text>
 
                         <TouchableOpacity
@@ -189,12 +169,13 @@ export default function CashfreeQrPaymentScreen() {
     );
 }
 
+/* -------------------- STYLES -------------------- */
 const styles = StyleSheet.create({
     container: {
         flex: 1,
         justifyContent: 'center',
         padding: 24,
-        backgroundColor: "#fdf9f9"
+        backgroundColor: '#fdf9f9',
     },
     title: {
         fontSize: 20,
@@ -203,17 +184,15 @@ const styles = StyleSheet.create({
         marginBottom: 20,
     },
     button: {
-        tintColor:'#E5242C',
-        backgroundColor: "#E5242C",
-        borderColor: "#E5242C",
+        backgroundColor: '#E5242C',
         paddingVertical: 14,
-        paddingHorizontal:14,
+        paddingHorizontal: 14,
         borderRadius: 12,
         marginBottom: 16,
         alignItems: 'center',
     },
     disabled: {
-        opacity: 0.5,
+        opacity: 0.6,
     },
     buttonText: {
         color: '#fff',
@@ -229,14 +208,6 @@ const styles = StyleSheet.create({
         height: 240,
         alignSelf: 'center',
         marginVertical: 12,
-    },
-    statusBtn: {
-        marginTop: 12,
-        alignSelf: 'center',
-    },
-    statusText: {
-        color: '#2563EB',
-        fontWeight: '700',
     },
     modalOverlay: {
         flex: 1,
