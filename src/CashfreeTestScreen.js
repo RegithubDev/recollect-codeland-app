@@ -54,9 +54,9 @@ export default function CashfreeTestScreen() {
           headers: {
             'Content-Type': 'application/json',
             'x-api-version': '2025-01-01',
-            'x-client-id': 'TEST1097390178e9cab57902ad7d3caa10937901',
+            'x-client-id': 'TEST10975117b836d39b1b2ecdee275871157901',
             'x-client-secret':
-              'cfsk_ma_test_e7ebd7fb5f70bae8b3b1704e6e64c160_0d17c2db',
+              'cfsk_ma_test_afbbd9bbdb4f7b1ba9b661de7736ad93_3c298bf8',
           },
         },
       );
@@ -135,9 +135,9 @@ export default function CashfreeTestScreen() {
         {
           headers: {
             'x-api-version': '2025-01-01',
-            'x-client-id': 'TEST1097390178e9cab57902ad7d3caa10937901',
+            'x-client-id': 'TEST10975117b836d39b1b2ecdee275871157901',
             'x-client-secret':
-              'cfsk_ma_test_e7ebd7fb5f70bae8b3b1704e6e64c160_0d17c2db',
+              'cfsk_ma_test_afbbd9bbdb4f7b1ba9b661de7736ad93_3c298bf8',
           },
         },
       );
